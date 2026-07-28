@@ -1,58 +1,82 @@
 #include "stdio.h"
 #include "libc.h"
 #include "elk.h"
+#include "gengo.h"
+#include "shell.h"
 
-static jsval_t js_print(struct js *js, jsval_t *args, int nargs) {
-    for (int i = 0; i < nargs; i++) {
-        if (i > 0) {
-            putchar(' ');
-        }
-        if (js_type(args[i]) == JS_STR) {
-            size_t len;
-            char *str = js_getstr(js, args[i], &len);
-
-            for (size_t j = 0; j < len; j++) {
-                putchar(str[j]);
-            }
-        } else {
-            const char *str = js_str(js, args[i]);
-
-            while (*str != '\0') {
-                putchar(*str);
-                str++;
-            }
-        }
+static jsval_t js_print(struct js *js,jsval_t *args,int nargs){
+  for(int i=0;i<nargs;i++){
+    if(i)putchar(' ');
+    if(js_type(args[i])==JS_STR){
+      size_t len;
+      char *str=js_getstr(js,args[i],&len);
+      for(size_t j=0;j<len;j++)putchar(str[j]);
+    }else{
+      const char *str=js_str(js,args[i]);
+      while(*str)putchar(*str++);
     }
-    putchar('\n');
-    return js_mkundef();
+  }
+  putchar('\n');
+  return js_mkundef();
 }
 
-void main(void) {
-    static unsigned char js_memory[4 * 1024 * 1024];
-    static unsigned char heap[1024 * 1024];
+static int input(char *source,int size){
+  int ch,len=0;
+  printf("> ");
 
-    heap_init(heap, sizeof(heap));
+  while((ch=getchar())!='\r'&&ch!='\n'){
+    if((ch==8||ch==127)&&len)
+      printf("\b \b"),len--;
+    else if(ch>=32&&ch<127&&len<size-1)
+      source[len++]=(char)ch,putchar((char)ch);
+  }
 
-    struct js *js = js_create(js_memory, sizeof(js_memory));
+  putchar('\n');
+  source[len]=0;
+  return len;
+}
 
-    js_set(
-        js,
-        js_glob(js),
-        "print",
-        js_mkfun(js_print)
-    );
+void main(void){
+  static unsigned char memory[16*1024*1024],heap[1024*1024];
+  char source[256*1024];
 
-    const char *source =
-        "let answer = 6 * 7;"
-        "print('Hello from Elk');"
-        "print(answer);";
+  heap_init(heap,sizeof(heap));
+  struct js *js=js_create(memory,sizeof(memory));
 
-    jsval_t result = js_eval(js, source, ~0U);
+#define SET(name,function) js_set(js,js_glob(js),name,js_mkfun(function))
+  SET("print",js_print);
+#undef SET
 
-    if (js_type(result) == JS_ERR) {
-        printf("%s\n", js_str(js, result));
-        exit(1);
-    }
+  jsval_t result=js_eval(js,(char *)gengo_js,gengo_js_len);
 
-    printf("JavaScript finished.\n");
+  if(js_type(result)==JS_ERR){
+    printf("%s\n",js_str(js,result));
+    exit(1);
+  }
+
+  js_set(js,js_glob(js),"source",
+         js_mkstr(js,(char *)shell_gengo,shell_gengo_len));
+
+  result=js_eval(js,"program(source);",~0U);
+
+  if(js_type(result)==JS_ERR){
+    printf("%s\n",js_str(js,result));
+    exit(1);
+  }
+
+  printf("\nGengo lang REPL (try 1+2, type exit to quit)\n");
+
+  for(;;){
+    int len=input(source,sizeof(source));
+    if(!len)continue;
+
+    if(len==4&&!memcmp(source,"exit",4))
+    break;
+
+    js_set(js,js_glob(js),"source",js_mkstr(js,source,len));
+    result=js_eval(js,"program(source);",~0U);
+
+    if(js_type(result)==JS_ERR)
+      printf("%s\n",js_str(js,result));
+  }
 }
