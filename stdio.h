@@ -7,6 +7,6 @@ int getchar(void);
 long read_time(void);
 void msleep(int msec);
 void exit(long status);
-int printf(const char *format, ...);
+void printf(const char *fmt, ...);
 
 #endif

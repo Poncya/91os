@@ -10,7 +10,7 @@ $CC $CFLAGS \
   -Wl,-Tboot.ld \
   -Wl,-Map=os.map \
   -o os.elf \
-  kernel.c libc.c main.c
+  kernel.c libc.c miniregex.c elk.c main.c
 
 $QEMU \
   -machine virt \
